@@ -19,41 +19,49 @@ async function startBot() {
     await useMultiFileAuthState("session")
 
   const sock = makeWASocket({
-    auth: state
-  })
-
+  auth: state,
+  printQRInTerminal: true
+})
   // save session
   sock.ev.on("creds.update", saveCreds)
 
   // koneksi
-  sock.ev.on("connection.update", (update) => {
+ sock.ev.on("connection.update", async (update) => {
 
-    const { connection, qr, lastDisconnect } = update
+  const { connection, lastDisconnect, qr } = update
 
-    // tampilkan QR
-    if (qr) {
-      qrcode.generate(qr, { small: true })
+  if (qr) {
+    console.log("📱 Scan QR:")
+    qrcode.generate(qr, { small: true })
+  }
+
+  if (connection === "open") {
+    console.log("✅ Bot Connected")
+  }
+
+  if (connection === "close") {
+
+    const statusCode =
+      lastDisconnect?.error?.output?.statusCode
+
+    console.log("❌ Disconnect:", statusCode)
+
+    // STOP kalau logout / 440
+    if (
+      statusCode === DisconnectReason.loggedOut ||
+      statusCode === 440
+    ) {
+      console.log("🛑 Session invalid. Scan ulang QR.")
+      return
     }
 
-    // reconnect otomatis
-    if (connection === "close") {
+    console.log("🔄 Reconnecting...")
 
-      const shouldReconnect =
-        lastDisconnect?.error?.output?.statusCode !==
-        DisconnectReason.loggedOut
-
-      console.log("❌ Koneksi terputus")
-
-      if (shouldReconnect) {
-        console.log("🔄 Reconnecting...")
-        startBot()
-      }
-
-    } else if (connection === "open") {
-
-      console.log("✅ Bot Connected")
-    }
-  })
+    setTimeout(() => {
+      startBot()
+    }, 5000)
+  }
+})
 
   // pesan masuk
   sock.ev.on("messages.upsert", async ({ messages }) => {
@@ -74,6 +82,26 @@ async function startBot() {
     if (!text) return
 
     console.log("Pesan:", text)
+
+    // =========================
+// MENU KEMBALI KE AWAL
+// =========================
+
+if (text === "0") {
+
+  delete userState[sender]
+
+  await sock.sendMessage(sender, {
+    text:
+`🏠 Menu Utama
+
+1️⃣ Tanya Admin
+2️⃣ Pricelist
+3️⃣ Contoh Hasil Cetak`
+  })
+
+  return
+}
 
     // =========================
     // SUB MENU CONTOH HASIL CETAK
@@ -111,7 +139,9 @@ async function startBot() {
 `Pilihan tidak tersedia.
 
 1️⃣ Paper Tray Custom
-2️⃣ Paper Tray Polos`
+2️⃣ Paper Tray Polos
+
+0️⃣ Kembali ke Menu`
       })
 
       return
@@ -159,7 +189,9 @@ async function startBot() {
 `Pilih kategori hasil cetak:
 
 1️⃣ Paper Tray Custom
-2️⃣ Paper Tray Polos`
+2️⃣ Paper Tray Polos
+
+0️⃣ Kembali ke Menu`
       })
 
       return
